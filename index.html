@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta
+    name="description"
+    content="SpotShare helps drivers find and book unused parking spaces from homeowners, apartment buildings, offices, and malls."
+  />
+  <meta name="theme-color" content="#0f766e" />
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f766e'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Arial,sans-serif' font-size='36' font-weight='bold' fill='white'%3EP%3C/text%3E%3C/svg%3E"
+  />
+  <title>SpotShare — Find &amp; Rent Unused Parking Spaces</title>
+  <!-- Leaflet map styles (with clean offline fallback in app.js) -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- =========================================================
+       TOP NAVIGATION
+       ========================================================= -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="SpotShare Home">
+        <span class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21s-6-5.3-6-11a6 6 0 1 1 12 0c0 5.7-6 11-6 11z"></path>
+            <path d="M10 13V7.5h2.4a1.9 1.9 0 0 1 0 3.8H10"></path>
+          </svg>
+        </span>
+        <span class="brand-text">SpotShare</span>
+      </a>
+
+      <button
+        type="button"
+        class="nav-toggle"
+        id="nav-toggle"
+        aria-expanded="false"
+        aria-controls="site-nav"
+        aria-label="Toggle navigation menu"
+      >
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+
+      <nav class="site-nav" id="site-nav" aria-label="Main navigation">
+        <a href="#search-results">Find parking</a>
+        <a href="#my-bookings">My bookings (<span id="nav-bookings-count">0</span>)</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#list-your-space">List your space</a>
+        <span class="mode-badge" id="mode-badge" title="Switch to cloud mode in supabase-config.js">Local Demo</span>
+        <button type="button" class="btn btn-primary btn-sm" id="auth-nav-btn">
+          Account
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- =========================================================
+         1. HERO SECTION & SEARCH FORM
+         ========================================================= -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow">Visual Prototype • Sample Listings &amp; Map</span>
+          <h1>Park in spaces sitting empty near your destination.</h1>
+          <p class="hero-subtitle">
+            Find affordable hourly and daily parking from homeowners, apartment buildings,
+            offices, and malls—no circling the block required.
+          </p>
+
+          <div class="hero-trust-row">
+            <span class="trust-pill">Home driveways</span>
+            <span class="trust-pill">Apartment garages</span>
+            <span class="trust-pill">Office lots</span>
+            <span class="trust-pill">Mall parking</span>
+          </div>
+        </div>
+
+        <form class="search-card" id="search-form" aria-label="Search for parking">
+          <div class="search-field search-field-wide">
+            <label for="location-input">Location or neighborhood</label>
+            <input
+              type="text"
+              id="location-input"
+              name="location"
+              placeholder="Try Downtown, Midtown, Tech Park, or Mall..."
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="search-row-3">
+            <div class="search-field">
+              <label for="date-input">Date</label>
+              <input type="date" id="date-input" name="date" />
+            </div>
+
+            <div class="search-field">
+              <label for="start-time-input">Arrive</label>
+              <input type="time" id="start-time-input" name="startTime" value="09:00" />
+            </div>
+
+            <div class="search-field">
+              <label for="end-time-input">Leave</label>
+              <input type="time" id="end-time-input" name="endTime" value="17:00" />
+            </div>
+          </div>
+
+          <div class="search-actions">
+            <button type="submit" class="btn btn-primary btn-lg">Find parking</button>
+            <div class="quick-locations" aria-label="Quick neighborhood shortcuts">
+              <span>Popular:</span>
+              <button type="button" class="chip-btn" data-location="Downtown">Downtown</button>
+              <button type="button" class="chip-btn" data-location="Midtown">Midtown</button>
+              <button type="button" class="chip-btn" data-location="Tech Park">Tech Park</button>
+              <button type="button" class="chip-btn" data-location="Westfield">Westfield Mall</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         2. SEARCH RESULTS, MAP & FILTERS
+         ========================================================= -->
+    <section class="results-section" id="search-results">
+      <div class="container">
+        <div class="results-header">
+          <div>
+            <h2>Available parking near you</h2>
+            <p class="results-meta" id="results-summary">Loading sample spaces...</p>
+          </div>
+
+          <div class="view-controls">
+            <div class="rate-toggle" role="group" aria-label="Display price by hour or day">
+              <button type="button" class="rate-btn active" data-rate="hourly">Hourly</button>
+              <button type="button" class="rate-btn" data-rate="daily">Daily</button>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-ghost btn-sm"
+              id="toggle-map-btn"
+              aria-pressed="true"
+            >
+              Hide map
+            </button>
+
+            <label class="sr-only" for="sort-select">Sort results</label>
+            <select id="sort-select" class="sort-select">
+              <option value="recommended">Sort: Recommended</option>
+              <option value="price-asc">Price: Low to high</option>
+              <option value="rating-desc">Highest rated</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Filter Bar -->
+        <div class="filters-bar" aria-label="Filter parking spaces">
+          <div class="filter-group">
+            <label for="price-range">
+              Max hourly price: <strong id="price-range-value">$15/hr</strong>
+            </label>
+            <input
+              type="range"
+              id="price-range"
+              min="3"
+              max="15"
+              step="1"
+              value="15"
+            />
+          </div>
+
+          <div class="filter-group">
+            <label for="type-filter">Parking type</label>
+            <select id="type-filter">
+              <option value="all">All parking types</option>
+              <option value="Home Driveway">Home Driveway</option>
+              <option value="Apartment Garage">Apartment Garage</option>
+              <option value="Office Lot">Office Lot</option>
+              <option value="Mall Parking">Mall Parking</option>
+            </select>
+          </div>
+
+          <div class="filter-toggles">
+            <label class="toggle-pill">
+              <input type="checkbox" id="covered-filter" />
+              <span>Covered parking</span>
+            </label>
+
+            <label class="toggle-pill">
+              <input type="checkbox" id="ev-filter" />
+              <span>EV charging</span>
+            </label>
+
+            <label class="toggle-pill">
+              <input type="checkbox" id="saved-filter" />
+              <span>Saved (<span id="saved-count">0</span>)</span>
+            </label>
+          </div>
+
+          <button type="button" class="btn btn-ghost btn-sm" id="reset-filters">
+            Reset filters
+          </button>
+        </div>
+
+        <!-- Interactive Neighborhood Map + Results Layout -->
+        <div class="results-workspace" id="results-workspace">
+          <!-- Interactive Map Panel -->
+          <aside class="map-panel" id="map-panel" aria-label="Interactive neighborhood parking map">
+            <div class="map-panel-header">
+              <div>
+                <strong id="map-heading">Interactive Street Map</strong>
+                <span class="map-hint" id="map-hint">Zoom, pan, or click any price pin to preview a space</span>
+              </div>
+              <div class="map-header-right">
+                <div class="map-legend">
+                  <span class="legend-item"><i class="dot dot-regular"></i> Standard</span>
+                  <span class="legend-item"><i class="dot dot-ev"></i> EV</span>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="fit-map-btn">
+                  Fit all pins
+                </button>
+              </div>
+            </div>
+
+            <!-- Live Leaflet + OpenStreetMap container -->
+            <div class="leaflet-map" id="leaflet-map" aria-label="Street map of parking spaces"></div>
+
+            <!-- Fallback SVG map shown automatically if offline / Leaflet fails to load -->
+            <div class="map-canvas" id="map-canvas" hidden>
+              <!-- Stylized SVG city blocks, river, and roads -->
+              <svg class="map-backdrop" viewBox="0 0 600 400" preserveAspectRatio="none" aria-hidden="true">
+                <rect width="600" height="400" fill="#eef6f5" />
+                <!-- River along bottom-left -->
+                <path d="M0 320 Q160 280 280 350 T600 330 L600 400 L0 400 Z" fill="#dbeafe" />
+                <!-- Parks -->
+                <rect x="35" y="45" width="95" height="65" rx="14" fill="#dcfce7" />
+                <rect x="425" y="135" width="110" height="70" rx="14" fill="#dcfce7" />
+                <!-- Major Streets -->
+                <line x1="0" y1="140" x2="600" y2="140" stroke="#ffffff" stroke-width="10" />
+                <line x1="0" y1="250" x2="600" y2="250" stroke="#ffffff" stroke-width="8" />
+                <line x1="175" y1="0" x2="175" y2="400" stroke="#ffffff" stroke-width="10" />
+                <line x1="365" y1="0" x2="365" y2="400" stroke="#ffffff" stroke-width="8" />
+                <line x1="485" y1="0" x2="485" y2="400" stroke="#ffffff" stroke-width="6" />
+                <!-- Secondary Grid Lines -->
+                <line x1="0" y1="75" x2="600" y2="75" stroke="#f8fafc" stroke-width="4" />
+                <line x1="85" y1="0" x2="85" y2="400" stroke="#f8fafc" stroke-width="4" />
+                <line x1="270" y1="0" x2="270" y2="400" stroke="#f8fafc" stroke-width="4" />
+              </svg>
+
+              <!-- Neighborhood & Landmark Labels -->
+              <span class="map-zone-label" style="left: 18%; top: 18%;">Downtown • City Hall</span>
+              <span class="map-zone-label" style="left: 56%; top: 15%;">Midtown Metro</span>
+              <span class="map-zone-label" style="left: 74%; top: 48%;">Tech Park</span>
+              <span class="map-zone-label" style="left: 43%; top: 84%;">Westfield Mall</span>
+
+              <!-- Dynamic Map Pins injected by app.js -->
+              <div class="map-pins-layer" id="map-pins-layer"></div>
+            </div>
+
+            <!-- Selected Pin Preview Strip -->
+            <div class="map-selection-card" id="map-selection-card">
+              <p class="map-selection-empty">
+                Select a pin on the map or click <strong>View details</strong> on any space card.
+              </p>
+            </div>
+          </aside>
+
+          <!-- Parking Cards Grid (populated by app.js) -->
+          <div class="parking-grid" id="parking-grid" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         2B. MY BOOKINGS (LOCALSTORAGE PROTOTYPE)
+         ========================================================= -->
+    <section class="bookings-section" id="my-bookings">
+      <div class="container">
+        <div class="bookings-header">
+          <div>
+            <span class="eyebrow">Saved in this browser</span>
+            <h2>My simulated bookings</h2>
+            <p class="results-meta" id="bookings-summary">
+              No reservations yet. Select any space above to simulate a booking.
+            </p>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="clear-bookings-btn" hidden>
+            Clear all bookings
+          </button>
+        </div>
+
+        <div class="bookings-list" id="bookings-list" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         3. HOW IT WORKS (BRIEF GUIDE)
+         ========================================================= -->
+    <section class="how-section" id="how-it-works">
+      <div class="container">
+        <div class="section-heading">
+          <span class="eyebrow">Simple for drivers &amp; hosts</span>
+          <h2>How SpotShare works</h2>
+        </div>
+
+        <div class="steps-grid">
+          <article class="step-card">
+            <div class="step-number">1</div>
+            <h3>Search by time &amp; place</h3>
+            <p>Enter your destination and arrival window to compare nearby driveways, garages, and commercial lots.</p>
+          </article>
+
+          <article class="step-card">
+            <div class="step-number">2</div>
+            <h3>Inspect map &amp; access details</h3>
+            <p>Check the interactive neighborhood map, vehicle clearance, host notes, and driver reviews before reserving.</p>
+          </article>
+
+          <article class="step-card">
+            <div class="step-number">3</div>
+            <h3>Park with confidence</h3>
+            <p>Save favorite spaces for repeat trips—while hosts turn idle pavement into steady monthly income.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         4. LIST YOUR SPACE (HOST SECTION)
+         ========================================================= -->
+    <section class="host-section" id="list-your-space">
+      <div class="container host-grid">
+        <div class="host-info">
+          <span class="eyebrow">For Hosts</span>
+          <h2>Turn your empty parking space into extra income.</h2>
+          <p class="host-lead">
+            Have a driveway open during work hours, unused resident garage stalls,
+            evening office spaces, or extra mall capacity? You set the schedule and price.
+          </p>
+
+          <ul class="host-benefits">
+            <li>
+              <strong>Homeowners:</strong> Rent out your driveway while you are at work or away on weekends.
+            </li>
+            <li>
+              <strong>Apartment buildings:</strong> Monetize vacant guest or resident garage bays.
+            </li>
+            <li>
+              <strong>Offices &amp; malls:</strong> Fill empty spots during off-peak evenings, weekends, or commuter hours.
+            </li>
+          </ul>
+
+          <!-- Interactive Earnings Estimator -->
+          <div class="estimator-card">
+            <h3>Quick Host Earnings Estimator</h3>
+            <div class="estimator-controls">
+              <div class="estimator-field">
+                <label for="host-rate">Hourly rate: <strong id="host-rate-val">$5/hr</strong></label>
+                <input type="range" id="host-rate" min="2" max="15" step="1" value="5" />
+              </div>
+
+              <div class="estimator-field">
+                <label for="host-hours">Hours rented per day: <strong id="host-hours-val">6 hrs</strong></label>
+                <input type="range" id="host-hours" min="2" max="12" step="1" value="6" />
+              </div>
+
+              <div class="estimator-field">
+                <label for="host-days">Days per month: <strong id="host-days-val">16 days</strong></label>
+                <input type="range" id="host-days" min="4" max="30" step="1" value="16" />
+              </div>
+            </div>
+
+            <div class="estimator-output">
+              <span>Estimated monthly earnings</span>
+              <strong id="estimated-earnings">$480 / month</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Prototype Host Form (adds a persistent preview card in this browser) -->
+        <div class="host-form-col">
+          <form class="host-form-card" id="host-form">
+            <h3>Try listing a sample space</h3>
+            <p class="form-note">
+              Prototype preview: your space stays saved in this browser and appears on the map above.
+            </p>
+
+            <div class="form-field">
+              <label for="host-title">Space title</label>
+              <input
+                type="text"
+                id="host-title"
+                placeholder="e.g., Covered Driveway near Oak Park"
+                required
+              />
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-field">
+                <label for="host-type">Space type</label>
+                <select id="host-type">
+                  <option value="Home Driveway">Home Driveway</option>
+                  <option value="Apartment Garage">Apartment Garage</option>
+                  <option value="Office Lot">Office Lot</option>
+                  <option value="Mall Parking">Mall Parking</option>
+                </select>
+              </div>
+
+              <div class="form-field">
+                <label for="host-location">Neighborhood</label>
+                <input
+                  type="text"
+                  id="host-location"
+                  placeholder="e.g., Midtown"
+                  required
+                />
+              </div>
+            </div>
+
+            <div class="form-row-2">
+              <div class="form-field">
+                <label for="host-price">Hourly price ($)</label>
+                <input type="number" id="host-price" min="2" max="25" value="5" required />
+              </div>
+
+              <div class="form-field">
+                <label for="host-hours-text">Available times</label>
+                <input
+                  type="text"
+                  id="host-hours-text"
+                  value="Mon–Fri • 8:00 AM – 6:00 PM"
+                  required
+                />
+              </div>
+            </div>
+
+            <div class="host-checkboxes">
+              <label class="toggle-pill">
+                <input type="checkbox" id="host-covered" />
+                <span>Covered</span>
+              </label>
+              <label class="toggle-pill">
+                <input type="checkbox" id="host-ev" />
+                <span>EV Charging</span>
+              </label>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-block">
+              Add preview listing
+            </button>
+
+            <p class="host-feedback" id="host-feedback" role="status" aria-live="polite"></p>
+          </form>
+
+          <div class="host-dashboard-card" id="host-dashboard">
+            <div class="host-dashboard-head">
+              <h4>Host Dashboard</h4>
+              <span class="host-payout-note">90% host payout (10% fee)</span>
+            </div>
+            <div class="host-stats-grid">
+              <div class="host-stat">
+                <span>Your listings</span>
+                <strong id="host-stat-listings">0</strong>
+              </div>
+              <div class="host-stat">
+                <span>Bookings</span>
+                <strong id="host-stat-bookings">0</strong>
+              </div>
+              <div class="host-stat">
+                <span>Est. payout</span>
+                <strong id="host-stat-payout">$0</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="custom-listings-box" id="custom-listings-box" hidden>
+            <h4>Your saved preview listings</h4>
+            <div class="custom-listings-list" id="custom-listings-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =========================================================
+       FOOTER
+       ========================================================= -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p><strong>SpotShare</strong> — Visual Prototype v1.1 (Interactive map &amp; space details, sample data only).</p>
+      <a href="#top">Back to top ↑</a>
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       SPACE DETAIL & BOOKING PREVIEW MODAL (NO REAL PAYMENTS)
+       ========================================================= -->
+  <div class="modal-backdrop" id="booking-modal" hidden>
+    <div
+      class="modal-card modal-card-wide"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+    >
+      <button type="button" class="modal-close" id="modal-close" aria-label="Close space details">
+        ×
+      </button>
+
+      <div class="modal-banner" id="modal-banner"></div>
+
+      <div class="modal-header-row">
+        <div>
+          <h3 id="modal-title">Parking Space</h3>
+          <p class="modal-subtitle" id="modal-subtitle"></p>
+        </div>
+
+        <button type="button" class="btn btn-ghost btn-sm save-space-btn" id="modal-save-btn">
+          Save space
+        </button>
+      </div>
+
+      <div class="modal-grid">
+        <div class="modal-info-col">
+          <div class="detail-box">
+            <h4>Access &amp; vehicle details</h4>
+            <p id="modal-access-notes"></p>
+            <ul class="detail-specs" id="modal-specs"></ul>
+          </div>
+
+          <div class="detail-box">
+            <h4>Recent driver reviews</h4>
+            <div class="review-list" id="modal-reviews"></div>
+          </div>
+        </div>
+
+        <div class="modal-summary-col">
+          <div class="detail-box summary-box">
+            <h4>Checkout preview</h4>
+            <div class="modal-details" id="modal-details"></div>
+
+            <div class="form-field checkout-vehicle-field">
+              <label for="vehicle-note-input">Vehicle / license plate (optional)</label>
+              <input
+                type="text"
+                id="vehicle-note-input"
+                placeholder="e.g., Blue Civic • ABC-1234"
+                maxlength="60"
+              />
+            </div>
+
+            <div class="modal-conflict-box" id="modal-conflict-box" hidden></div>
+
+            <div class="modal-notice" id="modal-notice">
+              Local Demo Mode — bookings stay in this browser with no real payments yet.
+            </div>
+
+            <div class="modal-actions">
+              <button type="button" class="btn btn-primary btn-block" id="confirm-preview-btn">
+                Simulate reservation
+              </button>
+              <button type="button" class="btn btn-ghost btn-block" id="view-last-pass-btn" hidden>
+                View printable parking pass
+              </button>
+              <button type="button" class="btn btn-ghost btn-block" id="cancel-preview-btn">
+                Close
+              </button>
+            </div>
+
+            <p class="modal-confirmation" id="modal-confirmation" role="status" aria-live="polite"></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       ACCOUNT / SUPABASE AUTH MODAL
+       ========================================================= -->
+  <div class="modal-backdrop" id="auth-modal" hidden>
+    <div
+      class="modal-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-modal-title"
+    >
+      <button type="button" class="modal-close" id="auth-modal-close" aria-label="Close account dialog">
+        ×
+      </button>
+
+      <span class="eyebrow" id="auth-mode-pill">Local Demo Mode</span>
+      <h3 id="auth-modal-title">SpotShare Account</h3>
+      <p class="modal-subtitle" id="auth-modal-subtitle">
+        Add your Supabase URL &amp; anon key in <code>supabase-config.js</code> to enable cloud sign-in.
+      </p>
+
+      <!-- Shown when signed in (Cloud Mode) -->
+      <div class="auth-signed-in-box" id="auth-signed-in-box" hidden>
+        <p>Signed in as <strong id="auth-user-email"></strong></p>
+        <p class="auth-helper-text">
+          Your saved spots, bookings, and new host listings sync directly with Supabase.
+        </p>
+        <button type="button" class="btn btn-ghost btn-block" id="auth-signout-btn">
+          Sign out
+        </button>
+      </div>
+
+      <!-- Shown when signed out (Cloud Mode) or previewing in Demo Mode -->
+      <div id="auth-forms-wrap">
+        <div class="auth-tabs" role="tablist" aria-label="Authentication mode">
+          <button type="button" class="auth-tab active" data-auth-tab="signin" role="tab" aria-selected="true">
+            Sign in
+          </button>
+          <button type="button" class="auth-tab" data-auth-tab="signup" role="tab" aria-selected="false">
+            Create account
+          </button>
+        </div>
+
+        <form class="auth-form" id="auth-form">
+          <div class="form-field">
+            <label for="auth-email">Email</label>
+            <input type="email" id="auth-email" placeholder="you@example.com" required />
+          </div>
+
+          <div class="form-field">
+            <label for="auth-password">Password</label>
+            <input type="password" id="auth-password" minlength="6" placeholder="At least 6 characters" required />
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-block" id="auth-submit-btn">
+            Sign in
+          </button>
+
+          <p class="auth-feedback" id="auth-feedback" role="status" aria-live="polite"></p>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       PRINTABLE PARKING PASS MODAL
+       ========================================================= -->
+  <div class="modal-backdrop" id="pass-modal" hidden>
+    <div
+      class="modal-card pass-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pass-space-title"
+    >
+      <button type="button" class="modal-close no-print" id="pass-modal-close" aria-label="Close parking pass">
+        ×
+      </button>
+
+      <div class="pass-ticket" id="pass-ticket">
+        <div class="pass-ticket-head">
+          <div>
+            <span class="eyebrow">SpotShare Parking Pass</span>
+            <h3 id="pass-space-title">Parking Space</h3>
+            <p class="modal-subtitle" id="pass-space-subtitle"></p>
+          </div>
+          <div class="pass-qr-box" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="56" height="56">
+              <rect width="64" height="64" rx="8" fill="#0f172a" />
+              <rect x="8" y="8" width="18" height="18" rx="2" fill="#ffffff" />
+              <rect x="12" y="12" width="10" height="10" fill="#0f172a" />
+              <rect x="38" y="8" width="18" height="18" rx="2" fill="#ffffff" />
+              <rect x="42" y="12" width="10" height="10" fill="#0f172a" />
+              <rect x="8" y="38" width="18" height="18" rx="2" fill="#ffffff" />
+              <rect x="12" y="42" width="10" height="10" fill="#0f172a" />
+              <rect x="32" y="32" width="8" height="8" fill="#ffffff" />
+              <rect x="44" y="34" width="10" height="6" fill="#ffffff" />
+              <rect x="34" y="46" width="12" height="10" fill="#ffffff" />
+            </svg>
+            <strong id="pass-code">SS-0000</strong>
+          </div>
+        </div>
+
+        <div class="pass-details-grid" id="pass-details-grid"></div>
+
+        <div class="pass-access-box">
+          <strong>Arrival &amp; access instructions</strong>
+          <p id="pass-access-notes"></p>
+        </div>
+
+        <div class="pass-footer-row">
+          <span class="pass-status-pill" id="pass-status-pill">Demo Confirmed</span>
+          <span class="pass-id-note">Show this pass on arrival</span>
+        </div>
+      </div>
+
+      <div class="pass-actions no-print">
+        <button type="button" class="btn btn-primary" id="pass-print-btn">
+          Print / Save PDF
+        </button>
+        <button type="button" class="btn btn-ghost" id="pass-close-btn">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Load Leaflet, Supabase JS SDK, config, sample data, then app logic -->
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
